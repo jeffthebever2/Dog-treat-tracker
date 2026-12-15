@@ -859,6 +859,21 @@ function debounce(fn, ms=500){
   return (...args) => { clearTimeout(t); t = setTimeout(()=>fn(...args), ms); };
 }
 function safeJsonParse(txt){ try{ return JSON.parse(txt);}catch{return null;} }
+// Treat names, units and image links come from the shared Firebase database,
+// so anything rendered with innerHTML must be escaped. Without this, a treat
+// named <img src=x onerror=...> ran script on every device that opened the app.
+function esc(v){
+  return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+// Only allow http(s) and inline image data URLs as <img src>.
+function safeImgUrl(u){
+  const s = String(u ?? "").trim();
+  return /^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/i.test(s) ? s : "";
+}
+function thumbHtml(obj){
+  const src = safeImgUrl(obj && obj.imageUrl);
+  return src ? `<img src="${esc(src)}" alt="${esc(obj.name)}" loading="lazy" referrerpolicy="no-referrer">` : "🦴";
+}
 function fmtTs(ts){ return ts ? new Date(ts).toLocaleString() : "none"; }
 
 /* Snapshot helper */
@@ -1289,8 +1304,8 @@ window.addEventListener("DOMContentLoaded", () => {
       el.innerHTML = `
         <div class="item-thumb">🔁</div>
         <div>
-          <div class="item-name">${name}</div>
-          <div class="meta">Qty ${r.qty} • ${r.enabled===false ? "disabled" : "enabled"}</div>
+          <div class="item-name">${esc(name)}</div>
+          <div class="meta">Qty ${esc(r.qty)} • ${r.enabled===false ? "disabled" : "enabled"}</div>
         </div>
         <div class="libActions">
           <button class="btn-action" data-act="toggle" data-idx="${idx}">${r.enabled===false ? "Enable" : "Disable"}</button>
@@ -1341,13 +1356,13 @@ window.addEventListener("DOMContentLoaded", () => {
 
       el.innerHTML = `
         <div class="swipeHint">swipe left to delete</div>
-        <div class="item-thumb">${item.imageUrl ? `<img src="${item.imageUrl}" alt="${item.name}" loading="lazy" referrerpolicy="no-referrer">` : "🦴"}</div>
+        <div class="item-thumb">${thumbHtml(item)}</div>
         <div class="item-info">
-          <div class="item-name">${item.name}</div>
-          <div class="item-details">${item.kcalPerUnit} kcal/${item.unitLabel}${item.step ? ` • step ${item.step}` : ""}</div>
+          <div class="item-name">${esc(item.name)}</div>
+          <div class="item-details">${esc(item.kcalPerUnit)} kcal/${esc(item.unitLabel)}${item.step ? ` • step ${esc(item.step)}` : ""}</div>
         </div>
         <div class="item-controls">
-          <input type="number" min="0" step="${item.step || 1}" value="${item.qty}" data-idx="${idx}">
+          <input type="number" min="0" step="${esc(item.step || 1)}" value="${esc(item.qty)}" data-idx="${idx}">
           <div class="item-calories">${Math.round(cals)} kcal</div>
           <button class="btn-action danger" data-idx="${idx}">Remove</button>
         </div>
@@ -1495,15 +1510,15 @@ window.addEventListener("DOMContentLoaded", () => {
       const el = document.createElement("div");
       el.className = "libItem";
       el.innerHTML = `
-        <div class="item-thumb">${t.imageUrl ? `<img src="${t.imageUrl}" alt="${t.name}" loading="lazy" referrerpolicy="no-referrer">` : "🦴"}</div>
+        <div class="item-thumb">${thumbHtml(t)}</div>
         <div>
-          <div class="item-name">${t.name}</div>
-          <div class="meta">${t.kcalPerUnit} kcal/${t.unitLabel} • step ${t.step || 1}</div>
+          <div class="item-name">${esc(t.name)}</div>
+          <div class="meta">${esc(t.kcalPerUnit)} kcal/${esc(t.unitLabel)} • step ${esc(t.step || 1)}</div>
         </div>
         <div class="libActions">
-          <button class="btn-action" data-act="use" data-id="${t.id}">Use</button>
-          <button class="btn-action" data-act="edit" data-id="${t.id}">Edit</button>
-          <button class="btn-action danger" data-act="del" data-id="${t.id}">Delete</button>
+          <button class="btn-action" data-act="use" data-id="${esc(t.id)}">Use</button>
+          <button class="btn-action" data-act="edit" data-id="${esc(t.id)}">Edit</button>
+          <button class="btn-action danger" data-act="del" data-id="${esc(t.id)}">Delete</button>
         </div>
       `;
       libList.appendChild(el);
@@ -1638,11 +1653,11 @@ window.addEventListener("DOMContentLoaded", () => {
       el.innerHTML = `
         <div class="item-thumb">📅</div>
         <div>
-          <div class="item-name">${k}</div>
-          <div class="meta">Total ${h?.totals?.total ?? "?"} • Treats ${h?.totals?.treats ?? "?"} • Food ${h?.totals?.food ?? "?"}</div>
+          <div class="item-name">${esc(k)}</div>
+          <div class="meta">Total ${esc(h?.totals?.total ?? "?")} • Treats ${esc(h?.totals?.treats ?? "?")} • Food ${esc(h?.totals?.food ?? "?")}</div>
         </div>
         <div class="libActions">
-          <button class="btn-action" data-act="copy" data-k="${k}">Copy</button>
+          <button class="btn-action" data-act="copy" data-k="${esc(k)}">Copy</button>
         </div>
       `;
       historyList.appendChild(el);
@@ -1781,7 +1796,7 @@ window.addEventListener("DOMContentLoaded", () => {
         <div class="item-thumb">💾</div>
         <div>
           <div class="item-name">Version ${idx+1}</div>
-          <div class="meta">${fmtTs(b.savedAt)} • ${b.catalog?.length ?? 0} treats</div>
+          <div class="meta">${fmtTs(b.savedAt)} • ${esc(b.catalog?.length ?? 0)} treats</div>
         </div>
         <div class="libActions">
           <button class="btn-action" data-act="restore" data-idx="${idx}">Restore</button>
@@ -2116,7 +2131,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   async function unlock(){
     const entered = passcodeInput.value.trim();
-    if (debugInfo) debugInfo.textContent = `Entered: "${entered}"`;
+    if (debugInfo) debugInfo.textContent = `Entered ${entered.length} digit(s)`;
     if (entered === MASTER_PASSCODE){
       isUnlocked = true;
       sessionStorage.setItem("unlocked", "true");
