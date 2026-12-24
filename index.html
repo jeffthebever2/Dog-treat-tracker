@@ -230,10 +230,8 @@
     .lockCard h2{ margin:0 0 6px; font-weight: 900; }
     .lockCard .mini{ margin:0 0 14px; color: var(--muted); font-family: var(--mono); font-size: 12px; }
     .passRow{ display:flex; gap: 10px; align-items:center; }
-    #passcodeInput{ font-family: var(--mono); font-size: 20px; letter-spacing: 8px; text-align:center; }
     #passcodeError{ margin-top: 10px; display:none; color: rgba(239,68,68,.95); font-weight: 900; font-family: var(--mono); font-size: 12px; }
     #passcodeError.show{ display:block; }
-    #passcodeInput.error{ border-color: rgba(239,68,68,.55); box-shadow: 0 0 0 4px rgba(239,68,68,.22); }
 
     /* Modal */
     #modalOverlay{ position: fixed; inset: 0; background: rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; padding: 18px; z-index: 50; }
@@ -353,24 +351,22 @@
 </head>
 <body>
 
-  <!-- PASSCODE SCREEN -->
+  <!-- SIGN-IN SCREEN -->
   <div id="passcodeContainer">
     <div class="lockCard">
       <div class="hd">
         <div class="left">
           <div class="h">🔒 Locked</div>
-          <div class="hint">Enter passcode to open Barker’s tracker</div>
+          <div class="hint">Sign in to open Barker’s tracker</div>
         </div>
       </div>
       <div class="bd">
         <h2>Dog Treat Tracker • Barker</h2>
-        <p class="mini">Synced to Firebase + local backup. Press <span style="font-family:var(--mono);">Enter</span> to unlock.</p>
+        <p class="mini">Synced to Firebase + local backup. Use your family Google account. You stay signed in on this device.</p>
         <div class="passRow">
-          <input id="passcodeInput" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="one-time-code" />
-          <button id="unlockBtn" class="btn primary">Unlock</button>
+          <button id="unlockBtn" class="btn primary">Sign in with Google</button>
         </div>
-        <div id="passcodeError">Incorrect passcode.</div>
-        <div id="debugInfo" class="mini" style="margin-top:10px;">Ready.</div>
+        <div id="passcodeError" role="alert"></div>
       </div>
     </div>
   </div>
@@ -392,7 +388,7 @@
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:flex-end;">
           <span id="syncBadge" class="badge ok">☁️ Synced</span>
           <span id="statusBadge" class="badge ok">✓ On Track</span>
-          <button id="lockBtn" class="btn">Lock</button>
+          <button id="lockBtn" class="btn">Sign out</button>
         </div>
       </div>
 
@@ -779,6 +775,7 @@
 
   <!-- Firebase -->
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 
 <script>
@@ -792,9 +789,11 @@ const firebaseConfig = {
   messagingSenderId: "835874316228",
   appId: "1:835874316228:web:cbebd7e0ad3b071352ce91"
 };
-const MASTER_PASSCODE = "0436";
 
 firebase.initializeApp(firebaseConfig);
+// Who may read or change the data is decided by the database rules
+// (database.rules.json), not by anything on this page.
+const auth = firebase.auth();
 const db = firebase.database();
 
 const dataRef = db.ref("familyData"); // main state
@@ -914,11 +913,9 @@ async function saveDailySnapshot(dayKey, st){
 window.addEventListener("DOMContentLoaded", () => {
   const passcodeContainer = document.getElementById("passcodeContainer");
   const appContainer = document.getElementById("appContainer");
-  const passcodeInput = document.getElementById("passcodeInput");
   const unlockBtn = document.getElementById("unlockBtn");
   const passcodeError = document.getElementById("passcodeError");
   const lockBtn = document.getElementById("lockBtn");
-  const debugInfo = document.getElementById("debugInfo");
 
   const headerDate = document.getElementById("headerDate");
   const headerWeight = document.getElementById("headerWeight");
@@ -2120,55 +2117,66 @@ window.addEventListener("DOMContentLoaded", () => {
     showToast("Saved today snapshot");
   });
 
-  /* Lock/Unlock */
-  function lock(){
+  /* Sign in / sign out */
+  function showLocked(message){
     isUnlocked = false;
-    sessionStorage.removeItem("unlocked");
     appContainer.classList.remove("show");
     passcodeContainer.style.display = "flex";
-    passcodeInput.value = "";
-    passcodeInput.focus();
+    unlockBtn.disabled = false;
+    passcodeError.textContent = message || "";
+    passcodeError.classList.toggle("show", !!message);
   }
-  async function unlock(){
-    const entered = passcodeInput.value.trim();
-    if (debugInfo) debugInfo.textContent = `Entered ${entered.length} digit(s)`;
-    if (entered === MASTER_PASSCODE){
-      isUnlocked = true;
-      sessionStorage.setItem("unlocked", "true");
-      passcodeError.classList.remove("show");
-      passcodeInput.classList.remove("error");
-      passcodeContainer.style.display = "none";
-      appContainer.classList.add("show");
-      passcodeInput.value = "";
-      await loadData();
-      startAutoResetWatcher();
-      setSync(navigator.onLine ? "synced" : "offline");
-      showToast("Unlocked");
-    } else {
-      passcodeError.classList.add("show");
-      passcodeInput.classList.add("error");
-      passcodeInput.value = "";
-      passcodeInput.focus();
-      setTimeout(()=>{ passcodeInput.classList.remove("error"); passcodeError.classList.remove("show"); }, 2000);
-    }
-  }
-  unlockBtn.addEventListener("click", unlock);
-  passcodeInput.addEventListener("keydown", (e)=>{ if (e.key==="Enter") unlock(); });
-  passcodeInput.addEventListener("input", (e)=>{ e.target.value = e.target.value.replace(/[^0-9]/g,""); if (e.target.value.length===4) setTimeout(unlock, 80); });
-  lockBtn.addEventListener("click", lock);
-
-  /* Boot */
-  passcodeInput.focus();
-  if (sessionStorage.getItem("unlocked") === "true"){
+  async function openApp(){
+    passcodeError.classList.remove("show");
     isUnlocked = true;
+    try {
+      await loadData();
+    } catch (e) {
+      console.error(e);
+      isUnlocked = false;
+      if (/permission/i.test(String(e && (e.code || e.message)))) {
+        const who = auth.currentUser ? auth.currentUser.email : "This account";
+        await auth.signOut();
+        showLocked(who + " isn't on the family list for this tracker.");
+      } else {
+        showLocked("Couldn't load the tracker. Check the connection and try again.");
+      }
+      return;
+    }
     passcodeContainer.style.display = "none";
     appContainer.classList.add("show");
-    loadData();
     startAutoResetWatcher();
     setSync(navigator.onLine ? "synced" : "offline");
-  } else {
-    setSync(navigator.onLine ? "synced" : "offline");
   }
+  async function signIn(){
+    if (auth.currentUser) return openApp();
+    unlockBtn.disabled = true;
+    try {
+      await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+    } catch (e) {
+      console.error(e);
+      const closed = /popup-closed|cancelled-popup/.test(String(e && e.code));
+      showLocked(closed ? "" : "Sign-in didn't finish. Try again, and allow pop-ups for this page.");
+    }
+  }
+  unlockBtn.addEventListener("click", signIn);
+  lockBtn.addEventListener("click", async () => {
+    dataRef.off();
+    firebaseListenerAttached = false;
+    await auth.signOut();
+  });
+
+  /* Boot: Firebase remembers the sign-in on this device */
+  setSync(navigator.onLine ? "synced" : "offline");
+  sessionStorage.removeItem("unlocked");
+  let signedInAs = null;
+  auth.onAuthStateChanged(user => {
+    const uid = user ? user.uid : null;
+    if (uid === signedInAs) return;
+    signedInAs = uid;
+    if (user) openApp();
+    else if (isUnlocked) showLocked("");
+  });
 });
 </script>
 </body>

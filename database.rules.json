@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "$section": {
+      ".read": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(first@example[.]com|second@example[.]com)$/i) && $section.matches(/^(familyData|familyData_catalogBackup|familyData_catalogBackupHistory|familyHistory)$/)",
+      ".write": "auth != null && auth.token.email_verified === true && auth.token.email.matches(/^(first@example[.]com|second@example[.]com)$/i) && $section.matches(/^(familyData|familyData_catalogBackup|familyData_catalogBackupHistory|familyHistory)$/) && newData.exists()"
+    }
+  }
+}
